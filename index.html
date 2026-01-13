@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Deep Space Drift – Constant Rotation</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: black; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <canvas id="canvas"></canvas>
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let focal, halfW, halfH;
+        const radius = 120;
+        const numStars = 1200;
+        const fov = 78;
+        const stars = [];
+        const shootingStars = [];
+        let rotX = 0, rotY = 0, rotZ = 0;
+        let lastTime = performance.now() / 1000;
+        let nextShootTime = Math.random() * 6 + 4;
+
+        function randomUnit() {
+            let u = Math.random() * 2 - 1;
+            let theta = Math.random() * 2 * Math.PI;
+            let s = Math.sqrt(1 - u * u);
+            return { x: s * Math.cos(theta), y: s * Math.sin(theta), z: u };
+        }
+
+        function normalize(v) {
+            let len = Math.hypot(v.x, v.y, v.z);
+            if (len === 0) return v;
+            v.x /= len; v.y /= len; v.z /= len;
+            return v;
+        }
+
+        function dot(a, b) { return a.x*b.x + a.y*b.y + a.z*b.z; }
+        function cross(a, b) {
+            return {
+                x: a.y*b.z - a.z*b.y,
+                y: a.z*b.x - a.x*b.z,
+                z: a.x*b.y - a.y*b.x
+            };
+        }
+
+        function rotateVec(v, axis, angle) {
+            let c = Math.cos(angle), s = Math.sin(angle), omc = 1 - c;
+            let udotv = dot(axis, v);
+            let uxv = cross(axis, v);
+            return {
+                x: v.x*c + uxv.x*s + axis.x*udotv*omc,
+                y: v.y*c + uxv.y*s + axis.y*udotv*omc,
+                z: v.z*c + uxv.z*s + axis.z*udotv*omc
+            };
+        }
+
+        function rotateX(p, a) {
+            let c = Math.cos(a), s = Math.sin(a);
+            return { x: p.x, y: p.y*c - p.z*s, z: p.y*s + p.z*c };
+        }
+        function rotateY(p, a) {
+            let c = Math.cos(a), s = Math.sin(a);
+            return { x: p.x*c + p.z*s, y: p.y, z: -p.x*s + p.z*c };
+        }
+        function rotateZ(p, a) {
+            let c = Math.cos(a), s = Math.sin(a);
+            return { x: p.x*c - p.y*s, y: p.x*s + p.y*c, z: p.z };
+        }
+
+        // Initialize stars
+        for (let i = 0; i < numStars; i++) {
+            let pos = randomUnit();
+            let willTwinkle = Math.random() < 0.58;
+            stars.push({
+                x: pos.x * radius,
+                y: pos.y * radius,
+                z: pos.z * radius,
+                seed: Math.random() * Math.PI * 5,
+                willTwinkle,
+                baseBrightness: 0.65 + Math.random() * 0.35
+            });
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            halfW = canvas.width / 2;
+            halfH = canvas.height / 2;
+            focal = halfW / Math.tan((fov / 2) * Math.PI / 180);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function spawnShootingStar(time) {
+            let posUnit = randomUnit();
+            let pos = { x: posUnit.x * radius * 1.3, y: posUnit.y * radius * 1.3, z: posUnit.z * radius * 1.3 };
+            let randV = randomUnit();
+            let proj = dot(randV, posUnit);
+            let tanV = { x: randV.x - proj*posUnit.x, y: randV.y - proj*posUnit.y, z: randV.z - proj*posUnit.z };
+            let tanLen = Math.hypot(tanV.x, tanV.y, tanV.z);
+            if (tanLen < 0.001) return;
+            normalize(tanV);
+            let axis = cross(posUnit, tanV);
+            normalize(axis);
+            shootingStars.push({
+                trail: [],
+                pos,
+                axis,
+                speed: 0.9 + Math.random() * 0.7,
+                startTime: time,
+                duration: 0.5 + Math.random() * 0.8,
+                trailLength: 28 + Math.floor(Math.random() * 18)
+            });
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            let now = performance.now() / 1000;
+            let dt = now - lastTime;
+            lastTime = now;
+
+            // Constant speeds – no wobble, pure smooth drift
+            rotX += 0.0090 * dt;   // Faster X roll (roughly double original base)
+            rotY += 0.0062 * dt;   // Gentle Y
+            rotZ += 0.0031 * dt;   // Very slow Z
+
+            if (now > nextShootTime) {
+                spawnShootingStar(now);
+                nextShootTime = now + 5 + Math.random() * 10;
+            }
+
+            // Update shooting stars
+            for (let j = shootingStars.length - 1; j >= 0; j--) {
+                let shoot = shootingStars[j];
+                let age = now - shoot.startTime;
+                if (age < shoot.duration) {
+                    let rotAngle = shoot.speed * dt;
+                    shoot.pos = rotateVec(shoot.pos, shoot.axis, rotAngle);
+                    shoot.trail.push({ ...shoot.pos });
+                    if (shoot.trail.length > shoot.trailLength) shoot.trail.shift();
+                } else if (shoot.trail.length > 0) {
+                    shoot.trail.shift();
+                }
+                if (shoot.trail.length === 0) shootingStars.splice(j, 1);
+            }
+
+            ctx.fillStyle = 'black';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw stars
+            for (let star of stars) {
+                let p = rotateZ(rotateY(rotateX(star, rotX), rotY), rotZ);
+                if (p.z >= -0.04) continue;
+
+                let scale = focal / -p.z;
+                let sx = halfW + p.x * scale;
+                let sy = halfH + p.y * scale;
+
+                if (sx < -80 || sx > canvas.width + 80 || sy < -80 || sy > canvas.height + 80) continue;
+
+                let brightness;
+                if (star.willTwinkle) {
+                    let phase = now * 0.35 + star.seed;
+                    brightness = star.baseBrightness + Math.sin(phase) * 0.16;
+                } else {
+                    brightness = star.baseBrightness;
+                }
+
+                brightness = Math.max(0.38, Math.min(1.0, brightness));
+
+                let size = 0.6 + brightness * 1.5;
+
+                ctx.fillStyle = `rgba(240,245,255,${brightness})`;
+                ctx.beginPath();
+                ctx.arc(sx, sy, size, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Shooting stars trails
+            for (let shoot of shootingStars) {
+                let points = [];
+                for (let i = 0; i < shoot.trail.length; i++) {
+                    let pp = shoot.trail[i];
+                    let p = rotateZ(rotateY(rotateX(pp, rotX), rotY), rotZ);
+                    if (p.z < -0.04) {
+                        let scale = focal / -p.z;
+                        let sx = halfW + p.x * scale;
+                        let sy = halfH + p.y * scale;
+                        points.push({sx, sy, alpha: (i + 1) / shoot.trail.length});
+                    } else {
+                        points.push(null);
+                    }
+                }
+
+                ctx.lineCap = 'round';
+                for (let i = 1; i < points.length; i++) {
+                    let p1 = points[i-1];
+                    let p2 = points[i];
+                    if (p1 && p2) {
+                        ctx.strokeStyle = `rgba(255,245,225,${p2.alpha * 0.85})`;
+                        ctx.lineWidth = 1.6 + p2.alpha * 1.4;
+                        ctx.beginPath();
+                        ctx.moveTo(p1.sx, p1.sy);
+                        ctx.lineTo(p2.sx, p2.sy);
+                        ctx.stroke();
+                    }
+                }
+            }
+        }
+
+        animate();
+    </script>
+</body>
+</html>
