@@ -6,22 +6,179 @@
     <style>
         body { margin: 0; overflow: hidden; background: black; }
         canvas { display: block; }
+
+        #settings {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(20, 20, 30, 0.9);
+            border: 1px solid rgba(100, 120, 180, 0.4);
+            border-radius: 12px;
+            padding: 24px 32px;
+            color: #e0e4f0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-size: 14px;
+            display: none;
+            min-width: 280px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+
+        #settings.visible {
+            display: block;
+        }
+
+        #settings h2 {
+            margin: 0 0 20px 0;
+            font-size: 18px;
+            font-weight: 500;
+            color: #fff;
+        }
+
+        .control {
+            margin-bottom: 16px;
+        }
+
+        .control label {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+
+        .control input[type="range"] {
+            width: 100%;
+            height: 6px;
+            -webkit-appearance: none;
+            background: rgba(100, 120, 180, 0.3);
+            border-radius: 3px;
+            outline: none;
+        }
+
+        .control input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 16px;
+            height: 16px;
+            background: #7090d0;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .control input[type="range"]::-moz-range-thumb {
+            width: 16px;
+            height: 16px;
+            background: #7090d0;
+            border-radius: 50%;
+            cursor: pointer;
+            border: none;
+        }
+
+        #hint {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: rgba(200, 210, 240, 0.4);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            font-size: 12px;
+            pointer-events: none;
+            transition: opacity 0.5s;
+        }
     </style>
 </head>
 <body>
     <canvas id="canvas"></canvas>
+    <div id="settings">
+        <h2>Settings</h2>
+        <div class="control">
+            <label><span>Number of Stars</span><span id="starCountVal">1200</span></label>
+            <input type="range" id="starCount" min="100" max="3000" value="1200" step="100">
+        </div>
+        <div class="control">
+            <label><span>X Rotation Speed</span><span id="rotXVal">0.009</span></label>
+            <input type="range" id="rotXSpeed" min="0" max="0.05" value="0.009" step="0.001">
+        </div>
+        <div class="control">
+            <label><span>Y Rotation Speed</span><span id="rotYVal">0.006</span></label>
+            <input type="range" id="rotYSpeed" min="0" max="0.05" value="0.0062" step="0.001">
+        </div>
+        <div class="control">
+            <label><span>Z Rotation Speed</span><span id="rotZVal">0.003</span></label>
+            <input type="range" id="rotZSpeed" min="0" max="0.05" value="0.0031" step="0.001">
+        </div>
+    </div>
+    <div id="hint">Click or tap anywhere to open settings</div>
     <script>
         const canvas = document.getElementById('canvas');
         const ctx = canvas.getContext('2d');
         let focal, halfW, halfH;
         const radius = 120;
-        const numStars = 1200;
+        let numStars = 1200;
         const fov = 78;
-        const stars = [];
+        let stars = [];
         const shootingStars = [];
         let rotX = 0, rotY = 0, rotZ = 0;
+        let rotXSpeed = 0.0090, rotYSpeed = 0.0062, rotZSpeed = 0.0031;
         let lastTime = performance.now() / 1000;
         let nextShootTime = Math.random() * 6 + 4;
+
+        // Settings UI
+        const settingsEl = document.getElementById('settings');
+        const hintEl = document.getElementById('hint');
+        let settingsVisible = false;
+
+        function toggleSettings() {
+            settingsVisible = !settingsVisible;
+            settingsEl.classList.toggle('visible', settingsVisible);
+            hintEl.style.opacity = settingsVisible ? '0' : '1';
+        }
+
+        canvas.addEventListener('click', toggleSettings);
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            toggleSettings();
+        });
+
+        // Prevent settings panel clicks from closing it
+        settingsEl.addEventListener('click', (e) => e.stopPropagation());
+        settingsEl.addEventListener('touchend', (e) => e.stopPropagation());
+
+        // Wire up controls
+        document.getElementById('starCount').addEventListener('input', (e) => {
+            numStars = parseInt(e.target.value);
+            document.getElementById('starCountVal').textContent = numStars;
+            regenerateStars();
+        });
+
+        document.getElementById('rotXSpeed').addEventListener('input', (e) => {
+            rotXSpeed = parseFloat(e.target.value);
+            document.getElementById('rotXVal').textContent = rotXSpeed.toFixed(3);
+        });
+
+        document.getElementById('rotYSpeed').addEventListener('input', (e) => {
+            rotYSpeed = parseFloat(e.target.value);
+            document.getElementById('rotYVal').textContent = rotYSpeed.toFixed(3);
+        });
+
+        document.getElementById('rotZSpeed').addEventListener('input', (e) => {
+            rotZSpeed = parseFloat(e.target.value);
+            document.getElementById('rotZVal').textContent = rotZSpeed.toFixed(3);
+        });
+
+        function regenerateStars() {
+            stars = [];
+            for (let i = 0; i < numStars; i++) {
+                let pos = randomUnit();
+                let willTwinkle = Math.random() < 0.58;
+                stars.push({
+                    x: pos.x * radius,
+                    y: pos.y * radius,
+                    z: pos.z * radius,
+                    seed: Math.random() * Math.PI * 5,
+                    willTwinkle,
+                    baseBrightness: 0.65 + Math.random() * 0.35
+                });
+            }
+        }
 
         function randomUnit() {
             let u = Math.random() * 2 - 1;
@@ -71,18 +228,7 @@
         }
 
         // Initialize stars
-        for (let i = 0; i < numStars; i++) {
-            let pos = randomUnit();
-            let willTwinkle = Math.random() < 0.58;
-            stars.push({
-                x: pos.x * radius,
-                y: pos.y * radius,
-                z: pos.z * radius,
-                seed: Math.random() * Math.PI * 5,
-                willTwinkle,
-                baseBrightness: 0.65 + Math.random() * 0.35
-            });
-        }
+        regenerateStars();
 
         function resize() {
             canvas.width = window.innerWidth;
@@ -123,9 +269,9 @@
             lastTime = now;
 
             // Constant speeds – no wobble, pure smooth drift
-            rotX += 0.0090 * dt;   // Faster X roll (roughly double original base)
-            rotY += 0.0062 * dt;   // Gentle Y
-            rotZ += 0.0031 * dt;   // Very slow Z
+            rotX += rotXSpeed * dt;
+            rotY += rotYSpeed * dt;
+            rotZ += rotZSpeed * dt;
 
             if (now > nextShootTime) {
                 spawnShootingStar(now);
