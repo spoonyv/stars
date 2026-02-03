@@ -29,11 +29,9 @@ This project renders a 3D starfield that slowly rotates, creating a peaceful "dr
 Open `index.html` in any modern browser. The visualization is fullscreen and responsive.
 
 ### Settings Panel
-Click or tap anywhere to open the settings overlay. Controls include:
-- **Number of Stars**: 100 - 3000 stars
-- **X/Y/Z Rotation Speed**: 0 - 0.05 radians/second per axis
-
-Click or tap again to close the settings.
+Click or tap to toggle the settings overlay. Controls:
+- **Number of Stars**: 100 - 10,000 stars
+- **X/Y/Z Rotation Speed**: -0.1 to 0.1 radians/second (negative reverses direction)
 
 ## File Structure
 
